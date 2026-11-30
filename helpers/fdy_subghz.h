@@ -13,7 +13,6 @@
 #pragma once
 
 #include <furi.h>
-#include <gui/view_dispatcher.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -53,7 +52,7 @@ typedef struct {
 
 typedef struct FdySubGhz FdySubGhz;
 
-FdySubGhz* fdy_subghz_alloc(ViewDispatcher* view_dispatcher);
+FdySubGhz* fdy_subghz_alloc(void);
 void fdy_subghz_free(FdySubGhz* s);
 
 /** Tune before (or during) a run. Applied on the next sample. */

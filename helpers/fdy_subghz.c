@@ -46,14 +46,21 @@ const FdyBand fdy_bands[FDY_BAND_COUNT] = {
     {.frequency = 915000000, .label = "915.00"},
 };
 
+/* Configuration handshake.
+ *
+ * `frequency` and `reset_request` are written by the UI thread and read by the
+ * sampler, which runs every 2 ms. Taking the mutex for them meant two round
+ * trips (acquire + release) per sample, 1000 RTOS calls a second, for two rules
+ * that are a word store and a one-shot flag. They are plain fields accessed
+ * only through the atomic builtins now; the mutex covers the snapshot alone.
+ * The release/acquire pair is what makes the flag visible to the sampler. */
 struct FdySubGhz {
     FuriThread* thread;
-    FuriMutex* mutex; // guards config + snapshot + flags
-    ViewDispatcher* view_dispatcher;
+    FuriMutex* mutex; // guards the snapshot
     volatile bool running;
 
-    uint32_t frequency; // requested tune
-    bool reset_request;
+    uint32_t frequency; // requested tune, atomic
+    bool reset_request; // one-shot peak reset, atomic
 
     FdySubGhzSnapshot snapshot;
 };
@@ -94,13 +101,9 @@ static int32_t fdy_subghz_thread(void* context) {
     furi_mutex_release(s->mutex);
 
     while(s->running) {
-        // pull requested config + flags
-        furi_mutex_acquire(s->mutex, FuriWaitForever);
-        uint32_t want = s->frequency;
-        bool reset = s->reset_request;
-        s->reset_request = false;
-        furi_mutex_release(s->mutex);
-
+        // pull requested config + flags (atomics: no lock)
+        uint32_t want = __atomic_load_n(&s->frequency, __ATOMIC_ACQUIRE);
+        bool reset = __atomic_exchange_n(&s->reset_request, false, __ATOMIC_ACQ_REL);
 
         // retune only when the band changes
         if(want != current) {
@@ -182,11 +185,10 @@ static int32_t fdy_subghz_thread(void* context) {
     return 0;
 }
 
-FdySubGhz* fdy_subghz_alloc(ViewDispatcher* view_dispatcher) {
+FdySubGhz* fdy_subghz_alloc(void) {
     FdySubGhz* s = malloc(sizeof(FdySubGhz));
     memset(s, 0, sizeof(FdySubGhz));
     s->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
-    s->view_dispatcher = view_dispatcher;
     s->frequency = fdy_bands[1].frequency; // 433.92 default
     s->snapshot.rssi = FDY_RSSI_MIN;
     s->snapshot.peak = FDY_RSSI_MIN;
@@ -204,17 +206,15 @@ void fdy_subghz_free(FdySubGhz* s) {
 
 void fdy_subghz_set_freq(FdySubGhz* s, uint32_t frequency) {
     furi_assert(s);
-    furi_mutex_acquire(s->mutex, FuriWaitForever);
-    s->frequency = frequency;
-    furi_mutex_release(s->mutex);
+    __atomic_store_n(&s->frequency, frequency, __ATOMIC_RELEASE);
 }
 
 void fdy_subghz_start(FdySubGhz* s) {
     furi_assert(s);
     if(s->running) return;
 
+    __atomic_store_n(&s->reset_request, false, __ATOMIC_RELEASE);
     furi_mutex_acquire(s->mutex, FuriWaitForever);
-    s->reset_request = false;
     s->snapshot.history_head = 0;
     memset(s->snapshot.history, 0, sizeof(s->snapshot.history));
     furi_mutex_release(s->mutex);
@@ -243,9 +243,7 @@ bool fdy_subghz_is_running(FdySubGhz* s) {
 
 void fdy_subghz_reset_peak(FdySubGhz* s) {
     furi_assert(s);
-    furi_mutex_acquire(s->mutex, FuriWaitForever);
-    s->reset_request = true;
-    furi_mutex_release(s->mutex);
+    __atomic_store_n(&s->reset_request, true, __ATOMIC_RELEASE);
 }
 
 void fdy_subghz_get(FdySubGhz* s, FdySubGhzSnapshot* out) {

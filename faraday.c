@@ -197,7 +197,7 @@ static FaradayApp* faraday_app_alloc(void) {
     fdy_store_settings_load(&app->settings);
     fdy_test_reset(&app->test);
 
-    app->subghz = fdy_subghz_alloc(app->view_dispatcher);
+    app->subghz = fdy_subghz_alloc();
     app->nfc = fdy_nfc_alloc();
 
     // shared GUI modules
