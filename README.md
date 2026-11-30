@@ -184,14 +184,18 @@ Grab `faraday.fap` from the [latest release](https://github.com/at0m-b0mb/Farada
 and drop it in `SD Card/apps/Tools/` with qFlipper. It appears under **Apps → Tools →
 Faraday**.
 
-Two builds are attached to every release, because a `.fap` bakes in its API version:
+Three builds are attached to every release, because a `.fap` bakes in its API
+major and the launcher demands an exact match against the firmware you run:
 
 | File | For |
 | --- | --- |
-| `faraday.fap` | Official firmware (release channel) |
-| `faraday-fw-dev.fap` | Unleashed, RogueMaster, Momentum (dev channel) |
+| `faraday.fap` | Official firmware |
+| `faraday-fw-dev.fap` | Unleashed, RogueMaster |
+| `faraday-fw-momentum.fap` | Momentum |
 
-If the launcher warns `APP:87 < FW:88`, you have the other one.
+Momentum numbers its API a whole major behind upstream, so the dev build is not
+installable there even though both are custom firmware. Take the row that names
+your firmware: the launcher answers `ApiTooOld` or `ApiTooNew` for any other.
 
 ### Building it yourself
 
@@ -200,6 +204,12 @@ python3 -m pip install --upgrade ufbt
 ufbt update --channel=release   # or dev
 ufbt                            # build
 ufbt launch                     # build, install and run over USB
+```
+
+On Momentum, point ufbt at that vendor's index instead of the stock channel:
+
+```bash
+ufbt update --index-url=https://up.momentum-fw.dev/firmware/directory.json --channel=release
 ```
 
 The grading engine is pure C with no Flipper headers, so it unit-tests on the host:

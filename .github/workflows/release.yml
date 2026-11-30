@@ -9,23 +9,31 @@ permissions:
   contents: write
 
 jobs:
-  # A .fap bakes in the SDK's API version at compile time, and the loader
-  # refuses to run one that trails the firmware ("APP:87 < FW:88"). Official
-  # firmware tracks the release channel; Unleashed, RogueMaster and Momentum
-  # track dev. No single build satisfies both, so every release ships both -
-  # attaching only the release build made the download dead on every custom
-  # firmware, which is most of the audience for an app like this.
+  # A .fap bakes in the SDK's API major at compile time, and the loader demands
+  # an exact match against the running firmware: one number per vendor, no
+  # overlap. Official firmware tracks stable; Unleashed and RogueMaster track
+  # dev; Momentum has its own index and its own numbering, which sits a whole
+  # major behind upstream. No single build satisfies them all, so every release
+  # ships one per firmware.
   build:
     runs-on: ubuntu-latest
-    name: ufbt (${{ matrix.channel }})
+    name: ufbt (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - channel: release
+            name: ofw
+            index: ""
             artifact: faraday.fap
           - channel: dev
+            name: ofw-dev
+            index: ""
             artifact: faraday-fw-dev.fap
+          - channel: release
+            name: momentum
+            index: https://up.momentum-fw.dev/firmware/directory.json
+            artifact: faraday-fw-momentum.fap
     steps:
       - uses: actions/checkout@v4
 
@@ -45,13 +53,18 @@ jobs:
       - name: Check the version, icons and catalog images agree
         run: python3 tools_check_meta.py
 
-      - name: Sync SDK (${{ matrix.channel }})
+      - name: Sync SDK (${{ matrix.name }}, stock channel)
+        if: matrix.index == ''
         run: ufbt update --channel=${{ matrix.channel }}
+
+      - name: Sync SDK (${{ matrix.name }}, vendor index)
+        if: matrix.index != ''
+        run: ufbt update --index-url=${{ matrix.index }} --channel=release
 
       - name: Build Faraday
         run: ufbt
 
-      - name: Name the build after its firmware channel
+      - name: Name the build after its firmware
         run: cp dist/faraday.fap "${{ matrix.artifact }}"
 
       - uses: actions/upload-artifact@v4
@@ -63,7 +76,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    name: Attach both builds to the release
+    name: Attach every build to the release
     if: startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/download-artifact@v4
@@ -76,6 +89,7 @@ jobs:
           files: |
             faraday.fap
             faraday-fw-dev.fap
+            faraday-fw-momentum.fap
           fail_on_unmatched_files: true
           body: |
             **Which file do I want?**
@@ -83,7 +97,9 @@ jobs:
             | File | Firmware |
             | --- | --- |
             | `faraday.fap` | Official firmware |
-            | `faraday-fw-dev.fap` | Unleashed, RogueMaster, Momentum |
+            | `faraday-fw-dev.fap` | Unleashed, RogueMaster |
+            | `faraday-fw-momentum.fap` | Momentum |
 
-            Drop it in `SD Card/apps/Tools/`. If the launcher warns
-            `APP:87 < FW:88`, you have the other one.
+            Drop it in `SD Card/apps/Tools/`. The launcher refuses a build whose
+            API major does not match the firmware exactly (`ApiTooOld` or
+            `ApiTooNew`), so take the row that names your firmware and no other.

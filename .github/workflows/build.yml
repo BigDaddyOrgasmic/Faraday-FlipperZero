@@ -38,9 +38,34 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # Every firmware the app is advertised for gets a leg. The stock legs use
+      # a channel of their own; the custom ones pin an index URL to the vendor's
+      # SDK and keep channel=release because those indexes publish release-only.
+      # `.name` carries the vendor so two release legs do not collide.
+      #
+      # This matters more than it looks: the loader demands an exact API major
+      # match (application_manifest.c, manifest_is_too_old/is_too_new), so a
+      # build made for one vendor is not installable on another. A green run on
+      # the stock legs alone says nothing about Momentum.
       matrix:
-        channel: [release, dev]
-    name: ufbt (${{ matrix.channel }})
+        include:
+          - channel: release
+            name: ofw
+            index: ""
+            api_exact: "88"
+          - channel: dev
+            name: ofw-dev
+            index: ""
+            api_exact: ""
+          - channel: release
+            name: momentum
+            index: https://up.momentum-fw.dev/firmware/directory.json
+            api_exact: "87"
+          - channel: release
+            name: unleashed
+            index: https://up.unleashedflip.com/directory.json
+            api_exact: ""
+    name: ufbt (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
 
@@ -51,15 +76,30 @@ jobs:
       - name: Install ufbt
         run: python3 -m pip install --upgrade ufbt
 
-      - name: Sync SDK (${{ matrix.channel }})
+      - name: Sync SDK (${{ matrix.name }}, stock channel)
+        if: matrix.index == ''
         run: ufbt update --channel=${{ matrix.channel }}
+
+      - name: Sync SDK (${{ matrix.name }}, vendor index)
+        if: matrix.index != ''
+        run: ufbt update --index-url=${{ matrix.index }} --channel=release
 
       - name: Build Faraday
         run: ufbt
 
+      # Budgets are one calibration of this app, taken from the three-channel
+      # measurement in the review: 13,280 .text, 4,523 .rodata, 17,851 alloc
+      # total, identical on all of them. The caps sit at roughly 2x. Regenerate
+      # only with fresh numbers, and never from a single channel.
+      - name: Footprint and manifest gate
+        run: |
+          python3 .github/scripts/check_fap_footprint.py dist/faraday.fap \
+            --text 28000 --rodata 12000 --total 40000 \
+            --protocol-code fail --api-min 87.1 --api-exact "${{ matrix.api_exact }}"
+
       - name: Upload .fap
         uses: actions/upload-artifact@v4
         with:
-          name: faraday-fap-${{ matrix.channel }}
+          name: faraday-fap-${{ matrix.name }}
           path: dist/*.fap
           if-no-files-found: error
