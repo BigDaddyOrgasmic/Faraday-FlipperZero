@@ -48,8 +48,7 @@ void hunt_view_set_ok_callback(HuntView* v, HuntViewOkCallback cb, void* context
 /** Re-arm the opening "what to do" card. Call from the scene's on_enter. */
 void hunt_view_reset_intro(HuntView* v);
 
-void hunt_view_update(HuntView* v, const HuntData* data);
-void hunt_view_tick(HuntView* v);
+void hunt_view_frame(HuntView* v, const HuntData* data);
 
 /** How far above the noise floor the live reading is, in dB. Exposed so the
  *  scene can pace its geiger clicks off exactly what the screen is showing. */

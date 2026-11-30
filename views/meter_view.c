@@ -25,7 +25,6 @@ struct MeterView {
 typedef struct {
     MeterData d;
     uint8_t history[FDY_HISTORY_LEN];
-    bool has_history;
     uint8_t anim;
     uint8_t reveal; // verdict reveal progress, 0..FDY_REVEAL_MAX
     uint8_t last_phase; // to detect the entry into the verdict face
@@ -519,8 +518,9 @@ void meter_view_reset_intro(MeterView* v) {
     with_view_model(v->view, MeterModel * m, { m->intro = FDY_INTRO_TICKS; }, true);
 }
 
-void meter_view_update(MeterView* v, const MeterData* data) {
+void meter_view_frame(MeterView* v, const MeterData* data) {
     furi_assert(v);
+    furi_assert(data);
     with_view_model(
         v->view,
         MeterModel * m,
@@ -529,10 +529,8 @@ void meter_view_update(MeterView* v, const MeterData* data) {
             m->d = *data;
             if(data->history) {
                 memcpy(m->history, data->history, sizeof(m->history));
-                m->has_history = true;
                 m->d.history = m->history; // point at our own copy
             } else {
-                m->has_history = false;
                 m->d.history = NULL;
             }
             /* Restart the reveal animation each time we land on the verdict. */
@@ -540,21 +538,16 @@ void meter_view_update(MeterView* v, const MeterData* data) {
             /* A phase change means the press was accepted, so any refusal on
              * screen is stale. */
             if(m->d.phase != prev_phase) m->reject_ticks = 0;
-            m->last_phase = m->d.phase;
-        },
-        true);
-}
 
-void meter_view_tick(MeterView* v) {
-    furi_assert(v);
-    with_view_model(
-        v->view,
-        MeterModel * m,
-        {
+            /* The animation step that used to be meter_view_tick(). It runs
+             * after the phase bookkeeping above, in the same lock, so the
+             * reveal still starts at zero on the frame the verdict lands. */
             m->anim++;
-            if(m->last_phase == FdyPhaseVerdict && m->reveal < FDY_REVEAL_MAX) m->reveal++;
+            if(m->d.phase == FdyPhaseVerdict && m->reveal < FDY_REVEAL_MAX) m->reveal++;
             if(m->reject_ticks) m->reject_ticks--;
             if(m->intro) m->intro--;
+
+            m->last_phase = m->d.phase;
         },
         true);
 }

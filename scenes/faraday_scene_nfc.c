@@ -126,8 +126,7 @@ bool faraday_scene_nfc_on_event(void* context, SceneManagerEvent event) {
         d.history = sn.history;
         d.history_head = sn.history_head;
 
-        meter_view_update(app->meter_view, &d);
-        meter_view_tick(app->meter_view);
+        meter_view_frame(app->meter_view, &d);
         consumed = true;
     }
     return consumed;

@@ -153,7 +153,7 @@ void faraday_meter_prime(FaradayApp* app, bool is_nfc, const char* band) {
     furi_assert(app);
     MeterData d;
     faraday_meter_fill(app, &d, is_nfc, band, FdyPhaseBaseline, (uint8_t)FdyRatingCount);
-    meter_view_update(app->meter_view, &d);
+    meter_view_frame(app->meter_view, &d);
 }
 
 /* ---------------- view dispatcher plumbing ---------------- */

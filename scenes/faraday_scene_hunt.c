@@ -59,8 +59,7 @@ bool faraday_scene_hunt_on_event(void* context, SceneManagerEvent event) {
         d.history = sn.history;
         d.history_head = sn.history_head;
 
-        hunt_view_update(app->hunt_view, &d);
-        hunt_view_tick(app->hunt_view);
+        hunt_view_frame(app->hunt_view, &d);
 
         /* Geiger clicks off the same margin the screen is showing, so what you
          * hear and what you see can never disagree. */

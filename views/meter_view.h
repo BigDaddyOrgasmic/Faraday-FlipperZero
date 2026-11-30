@@ -126,11 +126,13 @@ void meter_view_flash_notice(MeterView* v, const char* why);
  */
 void meter_view_reset_intro(MeterView* v);
 
-/** Push a fresh frame. */
-void meter_view_update(MeterView* v, const MeterData* data);
-
-/** Advance the animation clock (call on the scene tick). */
-void meter_view_tick(MeterView* v);
+/** Push a fresh frame and advance the animation clock, in one model lock.
+ *
+ * Both steps invalidate the view, and an invalidate is a GUI event: calling
+ * update() then tick() from the scene meant two locks and two redraws of an
+ * identical frame every 100 ms tick. This does the same work in one lock with
+ * one redraw. */
+void meter_view_frame(MeterView* v, const MeterData* data);
 
 #ifdef __cplusplus
 }

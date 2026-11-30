@@ -158,8 +158,9 @@ void hunt_view_set_ok_callback(HuntView* v, HuntViewOkCallback cb, void* context
     v->ok_ctx = context;
 }
 
-void hunt_view_update(HuntView* v, const HuntData* data) {
+void hunt_view_frame(HuntView* v, const HuntData* data) {
     furi_assert(v);
+    furi_assert(data);
     with_view_model(
         v->view,
         HuntModel * m,
@@ -171,16 +172,9 @@ void hunt_view_update(HuntView* v, const HuntData* data) {
             } else {
                 m->d.history = NULL;
             }
-        },
-        true);
-}
-
-void hunt_view_tick(HuntView* v) {
-    furi_assert(v);
-    with_view_model(
-        v->view,
-        HuntModel * m,
-        {
+            /* The animation step that used to be hunt_view_tick(), in the same
+             * lock: update and tick each invalidated the view, so the scene was
+             * queueing two redraws of one frame per 100 ms tick. */
             m->anim++;
             if(m->intro) m->intro--;
         },
