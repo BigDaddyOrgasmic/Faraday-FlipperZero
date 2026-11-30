@@ -1,5 +1,6 @@
 #include "fdy_store.h"
 #include "fdy_grade.h"
+#include "fdy_log.h"
 #include "fdy_subghz.h"
 
 #include <furi_hal.h>
@@ -9,7 +10,7 @@
 #include <toolbox/stream/file_stream.h>
 #include <datetime/datetime.h>
 #include <stdio.h>
-#include <string.h> // strcmp/strncpy, used below; do not rely on a transitive include
+#include <string.h>
 
 #define FDY_SETTINGS_PATH APP_DATA_PATH("settings.bin")
 #define FDY_RESULTS_PATH APP_DATA_PATH("results.csv")
@@ -17,29 +18,25 @@
 #define FDY_SETTINGS_VERSION 1
 
 /* How many logged tests we keep in memory while scanning the file. The log
- * itself is allowed to grow; we only ever render the newest slice. */
-#define FDY_RESULTS_MAX 20
+ * itself is allowed to grow; we only ever render the newest slice.
+ *
+ * Eight, not twenty: this ring is a local on the 4 KB GUI stack that also
+ * carries the scene and the storage calls, and twenty 20-byte records left it
+ * 400 bytes tighter for 12 rows nobody scrolls to. Eight fills the screen
+ * twice over. */
+#define FDY_RESULTS_MAX 8
 
-/* A line longer than this is not one of ours. The results file lives on a card
- * the user can edit, and stream_read_line grows its FuriString until it finds
- * a newline - so a file with no newline in it lets the card decide how much of
- * the heap to take. Our own longest line is well under 128 bytes. */
-#define FDY_LINE_MAX 160u
+/* How much of the END of the file we read.
+ *
+ * The log is append-only, so the newest rows live at the tail. Scanning from
+ * the head with a line cap filled the ring with the oldest results on a
+ * long-lived install and never showed the test that had just been taken. 16 KB
+ * is about 170 rows at our ~96 bytes, far more than the ring holds. */
+#define FDY_TAIL_BYTES (16u * 1024u)
 
-/* Stop scanning after this many lines. The log is append-only and uncapped, so
- * a long-lived install would otherwise re-parse the whole thing on the GUI
- * thread every time the Saved results screen opens. */
-#define FDY_SCAN_MAX 4000u
-
-typedef struct {
-    uint16_t year;
-    uint8_t month, day, hour, minute;
-    bool is_nfc;
-    uint32_t frequency;
-    int16_t base_value, shield_value, atten;
-    uint8_t floored;
-    char grade[4];
-} FdyLogged;
+/* Card-side safety on top of the tail window: a file of short junk lines could
+ * otherwise hand the GUI thread thousands of parses. */
+#define FDY_WINDOW_LINES 400u
 
 static void fdy_store_ensure_dir(void) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -153,61 +150,19 @@ uint8_t fdy_store_results_render(FuriString* out, uint8_t max) {
     uint8_t head = 0; // next write slot
 
     if(file_stream_open(stream, FDY_RESULTS_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
+        /* Start inside the tail when the file is longer than the window. A
+         * seek that lands mid-row leaves a fragment, which the parser drops. */
+        size_t size = stream_size(stream);
+        if(size > FDY_TAIL_BYTES) {
+            stream_seek(stream, (int32_t)(size - FDY_TAIL_BYTES), StreamOffsetFromStart);
+        }
+
         FuriString* line = furi_string_alloc();
         uint32_t scanned = 0;
         while(stream_read_line(stream, line)) {
-            if(++scanned > FDY_SCAN_MAX) break;
-            if(furi_string_size(line) > FDY_LINE_MAX) continue; // not ours
+            if(++scanned > FDY_WINDOW_LINES) break;
             FdyLogged e;
-            char radio[10] = {0};
-            unsigned year, month, day, hour, minute, floored;
-            unsigned long freq;
-            int base, shield, atten;
-            char grade[4] = {0};
-
-            /* Anything that does not parse cleanly is skipped rather than
-             * shown as garbage - the log is a plain text file a user may edit. */
-            if(sscanf(
-                   furi_string_get_cstr(line),
-                   "%u-%u-%u,%u:%u,%9[^,],%lu,%d,%d,%d,%u,%3[^,\r\n]",
-                   &year,
-                   &month,
-                   &day,
-                   &hour,
-                   &minute,
-                   radio,
-                   &freq,
-                   &base,
-                   &shield,
-                   &atten,
-                   &floored,
-                   grade) != 12) {
-                continue;
-            }
-
-            /* A row that parses is not a row that makes sense. These come off
-             * a user-editable card, and an out-of-range value rendered
-             * unchallenged would appear on screen as a real graded
-             * measurement, indistinguishable from one the app took. */
-            if(month > 12u || day > 31u || hour > 23u || minute > 59u) continue;
-            if(base < -200 || base > 200) continue;
-            if(shield < -200 || shield > 200) continue;
-            if(atten < -200 || atten > 200) continue;
-            if(grade[0] == '\0') continue;
-
-            e.year = (uint16_t)year;
-            e.month = (uint8_t)month;
-            e.day = (uint8_t)day;
-            e.hour = (uint8_t)hour;
-            e.minute = (uint8_t)minute;
-            e.is_nfc = (strcmp(radio, "NFC") == 0);
-            e.frequency = (uint32_t)freq;
-            e.base_value = (int16_t)base;
-            e.shield_value = (int16_t)shield;
-            e.atten = (int16_t)atten;
-            e.floored = (uint8_t)(floored ? 1 : 0);
-            strncpy(e.grade, grade, sizeof(e.grade) - 1);
-            e.grade[sizeof(e.grade) - 1] = '\0';
+            if(!fdy_log_parse(furi_string_get_cstr(line), &e)) continue;
 
             ring[head] = e; // rolling window: keep only the newest `max`
             head = (uint8_t)((head + 1) % max);

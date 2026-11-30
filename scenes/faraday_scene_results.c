@@ -7,7 +7,7 @@ void faraday_scene_results_on_enter(void* context) {
     widget_reset(widget);
 
     FuriString* text = furi_string_alloc();
-    uint8_t n = fdy_store_results_render(text, 20);
+    uint8_t n = fdy_store_results_render(text, 8); // the store caps at 8 anyway
 
     if(n == 0) {
         furi_string_cat_printf(
