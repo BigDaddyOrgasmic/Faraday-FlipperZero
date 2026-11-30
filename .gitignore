@@ -22,6 +22,7 @@ __pycache__/
 # host test binaries
 test/host_grade_test
 test/host_log_test
+test/host_settings_test
 test/*.dSYM/
 
 # Working captures from tools_screenshot.py. The named screens and the ssN

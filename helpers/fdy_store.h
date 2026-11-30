@@ -11,17 +11,14 @@
 #pragma once
 
 #include <furi.h>
+#include "fdy_settings.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/** User settings. Lives here (not in faraday_i.h) so the store owns its shape. */
-typedef struct {
-    uint8_t band_index; // index into fdy_bands
-    bool sound;
-    bool led;
-} FaradaySettings;
+/* FaradaySettings lives in fdy_settings.h: it is the on-disk record's shape and
+ * has no Flipper dependency, so the codec that guards it can be host-tested. */
 
 /** One finished test, as written to the log. */
 typedef struct {

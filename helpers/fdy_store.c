@@ -15,7 +15,10 @@
 #define FDY_SETTINGS_PATH APP_DATA_PATH("settings.bin")
 #define FDY_RESULTS_PATH APP_DATA_PATH("results.csv")
 #define FDY_SETTINGS_MAGIC 0xFD
-#define FDY_SETTINGS_VERSION 1
+/* Version 1 stored the live struct. Version 2 stores a fixed record, so the
+ * next field added does not change the stored size and reset every install. */
+#define FDY_SETTINGS_VERSION 2
+#define FDY_SETTINGS_V1_VERSION 1
 
 /* How many logged tests we keep in memory while scanning the file. The log
  * itself is allowed to grow; we only ever render the newest slice.
@@ -49,36 +52,43 @@ static void fdy_store_ensure_dir(void) {
 void fdy_store_settings_save(const FaradaySettings* s) {
     furi_assert(s);
     fdy_store_ensure_dir();
+
+    uint8_t raw[FDY_SETTINGS_RECORD_LEN];
+    fdy_settings_encode(s, raw);
     saved_struct_save(
         FDY_SETTINGS_PATH,
-        s,
-        sizeof(FaradaySettings),
+        raw,
+        sizeof(raw),
         FDY_SETTINGS_MAGIC,
         FDY_SETTINGS_VERSION);
 }
 
 void fdy_store_settings_load(FaradaySettings* s) {
     furi_assert(s);
+
+    uint8_t raw[FDY_SETTINGS_RECORD_LEN];
     FaradaySettings loaded;
-    if(!saved_struct_load(
-           FDY_SETTINGS_PATH,
-           &loaded,
-           sizeof(FaradaySettings),
-           FDY_SETTINGS_MAGIC,
-           FDY_SETTINGS_VERSION)) {
-        return; // nothing valid on disk - caller keeps its defaults
+
+    if(saved_struct_load(
+           FDY_SETTINGS_PATH, raw, sizeof(raw), FDY_SETTINGS_MAGIC, FDY_SETTINGS_VERSION)) {
+        if(fdy_settings_decode(raw, sizeof(raw), &loaded, FDY_BAND_COUNT)) *s = loaded;
+        return;
     }
-    /* saved_struct checks the magic, the version and the size - never the
-     * bytes. The file lives on a card the user can edit, so every field that
-     * reaches the rest of the app is normalised here.
-     *
-     * The !! on the flags is not cosmetic: a _Bool holding anything other than
-     * 0 or 1 is undefined the moment it is read, and a hand-edited file can
-     * easily hold 2. */
-    if(loaded.band_index >= FDY_BAND_COUNT) loaded.band_index = 1;
-    loaded.sound = !!loaded.sound;
-    loaded.led = !!loaded.led;
-    *s = loaded;
+
+    /* Version 1 wrote the live struct, which was the same three bytes the codec
+     * starts with, so an install that predates version 2 keeps its settings
+     * instead of being reset by the format bump. */
+    if(saved_struct_load(
+           FDY_SETTINGS_PATH,
+           raw,
+           FDY_SETTINGS_RECORD_V1_LEN,
+           FDY_SETTINGS_MAGIC,
+           FDY_SETTINGS_V1_VERSION)) {
+        if(fdy_settings_decode(raw, FDY_SETTINGS_RECORD_V1_LEN, &loaded, FDY_BAND_COUNT)) {
+            *s = loaded;
+        }
+    }
+    /* Nothing valid on disk: the caller keeps the defaults it set. */
 }
 
 /* ---------------- result log ---------------- */
