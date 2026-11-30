@@ -15,10 +15,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#ifndef FDY_HISTORY_LEN
-#define FDY_HISTORY_LEN 64
-#endif
-
 #ifdef __cplusplus
 extern "C" {
 #endif

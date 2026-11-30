@@ -48,7 +48,6 @@ static int32_t fdy_nfc_worker(void* context) {
         if(furi_hal_nfc_acquire() == FuriHalNfcErrorNone) break;
         furi_mutex_acquire(n->mutex, FuriWaitForever);
         n->snap.error = true;
-        n->snap.armed = false;
         furi_mutex_release(n->mutex);
         furi_delay_tick(MAX(furi_ms_to_ticks(250), 1UL));
     }
@@ -62,7 +61,6 @@ static int32_t fdy_nfc_worker(void* context) {
     furi_hal_nfc_field_detect_start(); // listen for an external carrier; never emit
 
     furi_mutex_acquire(n->mutex, FuriWaitForever);
-    n->snap.armed = true;
     n->snap.error = false;
     furi_mutex_release(n->mutex);
 
@@ -160,7 +158,6 @@ static int32_t fdy_nfc_worker(void* context) {
     furi_hal_nfc_release();
 
     furi_mutex_acquire(n->mutex, FuriWaitForever);
-    n->snap.armed = false;
     n->snap.present = false;
     furi_mutex_release(n->mutex);
     return 0;
@@ -168,6 +165,7 @@ static int32_t fdy_nfc_worker(void* context) {
 
 FdyNfc* fdy_nfc_alloc(void) {
     FdyNfc* n = malloc(sizeof(FdyNfc));
+    furi_check(n);
     memset(n, 0, sizeof(FdyNfc));
     n->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     fdy_nfc_clear(&n->snap);
@@ -194,6 +192,7 @@ void fdy_nfc_start(FdyNfc* n) {
     n->shield_req = false;
     n->running = true;
     n->thread = furi_thread_alloc_ex("FaradayNfc", FDY_WORKER_STACK, fdy_nfc_worker, n);
+    furi_check(n->thread);
     /* Below the UI, for the same reason as the Sub-GHz worker. */
     furi_thread_set_priority(n->thread, FuriThreadPriorityLow);
     furi_thread_start(n->thread);
@@ -208,11 +207,6 @@ void fdy_nfc_stop(FdyNfc* n) {
         furi_thread_free(n->thread);
         n->thread = NULL;
     }
-}
-
-bool fdy_nfc_is_running(FdyNfc* n) {
-    furi_assert(n);
-    return n->running;
 }
 
 void fdy_nfc_reset_peak(FdyNfc* n) {

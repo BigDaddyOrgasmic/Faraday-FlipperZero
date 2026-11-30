@@ -13,13 +13,10 @@
 #pragma once
 
 #include <furi.h>
+#include "fdy_logic.h"
 
 #ifdef __cplusplus
 extern "C" {
-#endif
-
-#ifndef FDY_HISTORY_LEN
-#define FDY_HISTORY_LEN 64
 #endif
 
 /**
@@ -41,7 +38,6 @@ typedef enum {
 
 /** Atomic snapshot for the meter view. */
 typedef struct {
-    bool armed; /* detector running                     */
     bool error; /* NFC chip unavailable (held elsewhere) */
     bool present; /* a carrier is over the noise floor now */
     uint8_t strength; /* current field duty-cycle 0..100%      */
@@ -59,7 +55,6 @@ void fdy_nfc_free(FdyNfc* n);
 
 void fdy_nfc_start(FdyNfc* n);
 void fdy_nfc_stop(FdyNfc* n);
-bool fdy_nfc_is_running(FdyNfc* n);
 
 /** Drop the peak-hold so the next capture phase starts clean. */
 void fdy_nfc_reset_peak(FdyNfc* n);

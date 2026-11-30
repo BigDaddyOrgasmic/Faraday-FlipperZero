@@ -42,7 +42,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install ufbt and Pillow
-        run: python3 -m pip install --upgrade ufbt pillow
+        run: python3 -m pip install --upgrade ufbt==0.2.6 pillow
 
       - name: Verify the grading engine
         run: make -C test

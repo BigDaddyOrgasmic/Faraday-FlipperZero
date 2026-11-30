@@ -74,7 +74,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install ufbt
-        run: python3 -m pip install --upgrade ufbt
+        run: python3 -m pip install --upgrade ufbt==0.2.6
 
       - name: Sync SDK (${{ matrix.name }}, stock channel)
         if: matrix.index == ''

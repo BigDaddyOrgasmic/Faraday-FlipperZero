@@ -1,5 +1,6 @@
 #include "meter_view.h"
 #include "../helpers/fdy_grade.h"
+#include "../helpers/fdy_logic.h"
 
 #include <furi.h>
 #include <gui/gui.h>
@@ -474,6 +475,7 @@ static bool meter_view_input(InputEvent* event, void* context) {
 
 MeterView* meter_view_alloc(void) {
     MeterView* v = malloc(sizeof(MeterView));
+    furi_check(v);
     v->ok_cb = NULL;
     v->ok_ctx = NULL;
     v->view = view_alloc();

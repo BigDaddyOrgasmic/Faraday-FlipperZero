@@ -89,6 +89,7 @@ static bool band_view_input(InputEvent* event, void* context) {
 
 BandView* band_view_alloc(void) {
     BandView* v = malloc(sizeof(BandView));
+    furi_check(v);
     v->ok_cb = NULL;
     v->ok_ctx = NULL;
     v->view = view_alloc();

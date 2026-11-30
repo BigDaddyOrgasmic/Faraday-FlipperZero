@@ -85,7 +85,6 @@ static int32_t fdy_subghz_thread(void* context) {
     const uint32_t settle_ticks = MAX(furi_ms_to_ticks(FDY_SETTLE_MS), 1UL);
 
     furi_mutex_acquire(s->mutex, FuriWaitForever);
-    s->snapshot.valid = true;
     s->snapshot.running = true;
     furi_mutex_release(s->mutex);
 
@@ -176,6 +175,7 @@ static int32_t fdy_subghz_thread(void* context) {
 
 FdySubGhz* fdy_subghz_alloc(void) {
     FdySubGhz* s = malloc(sizeof(FdySubGhz));
+    furi_check(s);
     memset(s, 0, sizeof(FdySubGhz));
     s->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     s->frequency = fdy_bands[1].frequency; // 433.92 default
@@ -210,6 +210,7 @@ void fdy_subghz_start(FdySubGhz* s) {
 
     s->running = true;
     s->thread = furi_thread_alloc_ex("FaradaySubGhz", FDY_WORKER_STACK, fdy_subghz_thread, s);
+    furi_check(s->thread);
     /* Below the UI. A sampling worker that outranks the GUI service delays
      * every redraw and every input event behind its own loop. */
     furi_thread_set_priority(s->thread, FuriThreadPriorityLow);
@@ -223,11 +224,6 @@ void fdy_subghz_stop(FdySubGhz* s) {
     furi_thread_join(s->thread);
     furi_thread_free(s->thread);
     s->thread = NULL;
-}
-
-bool fdy_subghz_is_running(FdySubGhz* s) {
-    furi_assert(s);
-    return s->running;
 }
 
 void fdy_subghz_reset_peak(FdySubGhz* s) {

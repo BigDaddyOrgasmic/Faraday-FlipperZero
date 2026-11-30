@@ -61,6 +61,10 @@ void faraday_scene_band_on_enter(void* context) {
     band_view_set_ok_callback(app->band_view, faraday_band_ok_cb, app);
 
     fdy_subghz_start(app->subghz);
+    /* start() clears the pending reset, and the reset in faraday_band_reset()
+     * ran before it, so re-arm here or band 0's peak carries the previous
+     * screen's last reading. */
+    fdy_subghz_reset_peak(app->subghz);
 
     /* Push a populated frame BEFORE switching, or the first thing drawn comes
      * from a zeroed model - blank band labels and "Scanning 1/0", because the

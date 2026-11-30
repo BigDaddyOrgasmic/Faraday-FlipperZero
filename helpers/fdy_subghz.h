@@ -13,13 +13,10 @@
 #pragma once
 
 #include <furi.h>
+#include "fdy_logic.h"
 
 #ifdef __cplusplus
 extern "C" {
-#endif
-
-#ifndef FDY_HISTORY_LEN
-#define FDY_HISTORY_LEN 64
 #endif
 
 /** One selectable ISM band. */
@@ -35,7 +32,6 @@ extern const FdyBand fdy_bands[FDY_BAND_COUNT];
 /** Atomic snapshot copied out for drawing. Plain integers only. */
 typedef struct {
     bool running; /* worker active                         */
-    bool valid; /* radio came up ok                      */
     int16_t rssi; /* current RSSI (dBm)                    */
     int16_t peak; /* peak-hold RSSI since last reset (dBm) */
     int16_t floor; /* tracked noise floor (dBm)             */
@@ -56,7 +52,6 @@ void fdy_subghz_set_freq(FdySubGhz* s, uint32_t frequency);
 
 void fdy_subghz_start(FdySubGhz* s);
 void fdy_subghz_stop(FdySubGhz* s);
-bool fdy_subghz_is_running(FdySubGhz* s);
 
 /** Drop the peak-hold so the next capture phase starts clean. */
 void fdy_subghz_reset_peak(FdySubGhz* s);

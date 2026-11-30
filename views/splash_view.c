@@ -87,6 +87,7 @@ static bool splash_view_input(InputEvent* event, void* context) {
 
 SplashView* splash_view_alloc(void) {
     SplashView* v = malloc(sizeof(SplashView));
+    furi_check(v);
     v->skip_cb = NULL;
     v->skip_ctx = NULL;
     v->view = view_alloc();

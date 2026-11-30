@@ -175,6 +175,9 @@ static void faraday_tick_event_callback(void* context) {
 /* ---------------- lifecycle ---------------- */
 static FaradayApp* faraday_app_alloc(void) {
     FaradayApp* app = malloc(sizeof(FaradayApp));
+    /* furi_check, not furi_assert: a null here faults on the memset below and
+     * in a release build furi_assert is compiled out. */
+    furi_check(app);
     memset(app, 0, sizeof(FaradayApp));
 
     app->gui = furi_record_open(RECORD_GUI);

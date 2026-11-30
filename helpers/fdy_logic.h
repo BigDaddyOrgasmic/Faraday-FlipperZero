@@ -26,6 +26,10 @@ extern "C" {
 #define FDY_RSSI_FLOOR_DBM (-100)
 #define FDY_RSSI_CEIL_DBM (-30)
 
+/* Depth of the trace ring both views render. Defined once: it was copied into
+ * four headers under #ifndef guards, which is four places to edit one number. */
+#define FDY_HISTORY_LEN 64
+
 /** Map an RSSI in dBm onto the 0..100 meter scale. */
 uint8_t fdy_normalize(int16_t rssi_dbm);
 
