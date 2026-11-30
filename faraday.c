@@ -119,6 +119,43 @@ void fdy_test_reset(FdyTest* t) {
     t->phase = FdyPhaseBaseline;
 }
 
+/* ---------------- meter frames ---------------- */
+void faraday_meter_fill(
+    FaradayApp* app,
+    MeterData* d,
+    bool is_nfc,
+    const char* band,
+    FdyPhase phase,
+    uint8_t ceiling) {
+    furi_assert(app);
+    furi_assert(d);
+    const FdyTest* t = &app->test;
+
+    memset(d, 0, sizeof(*d));
+    d->is_nfc = is_nfc;
+    d->band = band;
+    d->phase = phase;
+    d->ceiling = ceiling;
+
+    d->have_base = t->have_base;
+    d->have_shield = t->have_shield;
+    d->base_value = t->base_value;
+    d->shield_value = t->shield_value;
+    d->base_norm = t->base_norm;
+    d->shield_norm = t->shield_norm;
+    d->shield_floored = t->shield_floored;
+    d->atten = t->atten;
+    d->atten_floored = t->atten_floored;
+    d->rating = t->rating;
+}
+
+void faraday_meter_prime(FaradayApp* app, bool is_nfc, const char* band) {
+    furi_assert(app);
+    MeterData d;
+    faraday_meter_fill(app, &d, is_nfc, band, FdyPhaseBaseline, (uint8_t)FdyRatingCount);
+    meter_view_update(app->meter_view, &d);
+}
+
 /* ---------------- view dispatcher plumbing ---------------- */
 static bool faraday_custom_event_callback(void* context, uint32_t event) {
     FaradayApp* app = context;

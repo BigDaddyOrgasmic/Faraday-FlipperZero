@@ -98,6 +98,26 @@ typedef struct {
 /* test-flow helpers (defined in faraday.c) */
 void fdy_test_reset(FdyTest* t);
 
+/* Build the radio-agnostic half of a meter frame: the flags, the band, the
+ * phase and everything the test state contributes. Both radio scenes fill the
+ * live half from their own snapshot afterwards, so the two flows cannot drift
+ * in the fields they share. Defined in faraday.c. */
+void faraday_meter_fill(
+    FaradayApp* app,
+    MeterData* d,
+    bool is_nfc,
+    const char* band,
+    FdyPhase phase,
+    uint8_t ceiling);
+
+/* Push an empty frame before switching to the meter.
+ *
+ * The view is shared by both radios and keeps the last frame it was given, so
+ * switching to it before pushing anything shows the PREVIOUS test's verdict for
+ * up to one tick - a stale grade, on entry, that looks exactly like a real one.
+ * Call from the scene's on_enter, after the test reset. */
+void faraday_meter_prime(FaradayApp* app, bool is_nfc, const char* band);
+
 /* feedback (defined in faraday.c, gated by settings) */
 void faraday_notify_lock(FaradayApp* app); // a reference was captured
 void faraday_notify_reject(FaradayApp* app); // nothing to capture yet

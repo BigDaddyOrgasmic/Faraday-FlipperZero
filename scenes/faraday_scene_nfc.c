@@ -13,20 +13,6 @@ _Static_assert((int)FdyNfcCaptureArming == FDY_NFC_ARMING, "FDY_NFC_ARMING out o
 _Static_assert(
     (int)FdyNfcCaptureMeasuring == FDY_NFC_MEASURING, "FDY_NFC_MEASURING out of step");
 
-/* The meter view is shared by both radios and keeps the last frame it was
- * given, so switching to it before pushing anything shows the PREVIOUS test's
- * verdict for up to one tick - a stale grade, on entry, that looks exactly
- * like a real one. Push an empty frame first. */
-static void faraday_meter_prime(FaradayApp* app, bool is_nfc, const char* band) {
-    MeterData d;
-    memset(&d, 0, sizeof(d));
-    d.is_nfc = is_nfc;
-    d.band = band;
-    d.phase = FdyPhaseBaseline;
-    d.ceiling = (uint8_t)FdyRatingCount;
-    meter_view_update(app->meter_view, &d);
-}
-
 static void faraday_nfc_ok_cb(void* context) {
     FaradayApp* app = context;
     view_dispatcher_send_custom_event(app->view_dispatcher, FaradayCustomEventOk);
@@ -116,11 +102,14 @@ bool faraday_scene_nfc_on_event(void* context, SceneManagerEvent event) {
         FdyNfcSnapshot sn;
         fdy_nfc_get(app->nfc, &sn);
 
+        FdyPhase phase = sn.error ? FdyPhaseError : t->phase;
+        bool signal_ok = sn.peak >= FDY_NFC_MIN_FIELD;
+        /* NFC is scored as a percentage of the field blocked, so a peak of
+         * N% caps the test at whatever N% blocked would grade. */
+        uint8_t ceiling = sn.present ? (uint8_t)fdy_grade_pct(sn.peak) : (uint8_t)FdyRatingCount;
+
         MeterData d;
-        memset(&d, 0, sizeof(d));
-        d.is_nfc = true;
-        d.band = "13.56 MHz";
-        d.phase = sn.error ? FdyPhaseError : t->phase;
+        faraday_meter_fill(app, &d, true, "13.56 MHz", phase, ceiling);
         d.capture = sn.capture;
         d.capture_seconds = sn.seconds;
         d.err1 = "NFC busy";
@@ -132,21 +121,8 @@ bool faraday_scene_nfc_on_event(void* context, SceneManagerEvent event) {
          * over 4%) while locking needed peak >= 10%, so the screen said the
          * signal was fine and OK then refused it - the exact shape of trust
          * bug that makes a working button look broken. */
-        d.signal_ok = sn.peak >= FDY_NFC_MIN_FIELD;
+        d.signal_ok = signal_ok;
         d.margin = (int16_t)sn.peak;
-        /* NFC is scored as a percentage of the field blocked, so a peak of
-         * N%% caps the test at whatever N%% blocked would grade. */
-        d.ceiling = sn.present ? (uint8_t)fdy_grade_pct(sn.peak) : (uint8_t)FdyRatingCount;
-        d.have_base = t->have_base;
-        d.have_shield = t->have_shield;
-        d.base_value = t->base_value;
-        d.shield_value = t->shield_value;
-        d.base_norm = t->base_norm;
-        d.shield_norm = t->shield_norm;
-        d.shield_floored = t->shield_floored;
-        d.atten = t->atten;
-        d.atten_floored = t->atten_floored;
-        d.rating = t->rating;
         d.history = sn.history;
         d.history_head = sn.history_head;
 

@@ -24,20 +24,6 @@
 
 static char band_label[16]; // static: MeterData holds the pointer, not a copy
 
-/* The meter view is shared by both radios and keeps the last frame it was
- * given, so switching to it before pushing anything shows the PREVIOUS test's
- * verdict for up to one tick - a stale grade, on entry, that looks exactly
- * like a real one. Push an empty frame first. */
-static void faraday_meter_prime(FaradayApp* app, bool is_nfc, const char* band) {
-    MeterData d;
-    memset(&d, 0, sizeof(d));
-    d.is_nfc = is_nfc;
-    d.band = band;
-    d.phase = FdyPhaseBaseline;
-    d.ceiling = (uint8_t)FdyRatingCount;
-    meter_view_update(app->meter_view, &d);
-}
-
 static void faraday_subghz_ok_cb(void* context) {
     FaradayApp* app = context;
     view_dispatcher_send_custom_event(app->view_dispatcher, FaradayCustomEventOk);
@@ -122,28 +108,18 @@ bool faraday_scene_subghz_on_event(void* context, SceneManagerEvent event) {
         FdySubGhzSnapshot sn;
         fdy_subghz_get(app->subghz, &sn);
 
+        bool signal_ok = (sn.peak - sn.floor) >= FDY_SIGNAL_MARGIN_DB;
+        int16_t margin = (int16_t)(sn.peak - sn.floor);
+        /* What the floor allows, not what the pouch achieves. */
+        uint8_t ceiling = signal_ok ? (uint8_t)fdy_grade_db(margin) : (uint8_t)FdyRatingCount;
+
         MeterData d;
-        memset(&d, 0, sizeof(d));
-        d.is_nfc = false;
-        d.band = band_label;
-        d.phase = t->phase;
+        faraday_meter_fill(app, &d, false, band_label, t->phase, ceiling);
         d.level = sn.level;
         d.peak = sn.peak_norm;
         d.live_value = sn.rssi;
-        d.signal_ok = (sn.peak - sn.floor) >= FDY_SIGNAL_MARGIN_DB;
-        d.margin = (int16_t)(sn.peak - sn.floor);
-        /* What the floor allows, not what the pouch achieves. */
-        d.ceiling = d.signal_ok ? (uint8_t)fdy_grade_db(d.margin) : (uint8_t)FdyRatingCount;
-        d.have_base = t->have_base;
-        d.have_shield = t->have_shield;
-        d.base_value = t->base_value;
-        d.shield_value = t->shield_value;
-        d.base_norm = t->base_norm;
-        d.shield_norm = t->shield_norm;
-        d.shield_floored = t->shield_floored;
-        d.atten = t->atten;
-        d.atten_floored = t->atten_floored;
-        d.rating = t->rating;
+        d.signal_ok = signal_ok;
+        d.margin = margin;
         d.history = sn.history;
         d.history_head = sn.history_head;
 
