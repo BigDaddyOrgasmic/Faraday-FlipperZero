@@ -1,4 +1,5 @@
 #include "fdy_subghz.h"
+#include "fdy_logic.h"
 
 #include <furi_hal.h>
 #include <furi_hal_subghz.h> // FuriHalSubGhzPreset enum + valid-range helpers
@@ -32,12 +33,6 @@
  * slot the ring spans 64 * 60 * 2 ms = ~7.7 s, which is a real sweep. */
 #define FDY_TRACE_DECIMATE 60
 
-/* Meter scale. -100 dBm reads empty (bare noise floor), -30 dBm pegs it - the
- * span a fob's carrier sweeps as it goes from "sealed in a good pouch" to
- * "pressed against the antenna". */
-#define FDY_RSSI_MIN FDY_RSSI_FLOOR_DBM
-#define FDY_RSSI_MAX (-30)
-
 /* Common ISM bands a car key, garage/gate remote or alarm fob lives on. */
 const FdyBand fdy_bands[FDY_BAND_COUNT] = {
     {.frequency = 315000000, .label = "315.00"},
@@ -65,12 +60,6 @@ struct FdySubGhz {
     FdySubGhzSnapshot snapshot;
 };
 
-uint8_t fdy_subghz_normalize(int16_t rssi_dbm) {
-    if(rssi_dbm <= FDY_RSSI_MIN) return 0;
-    if(rssi_dbm >= FDY_RSSI_MAX) return 100;
-    return (uint8_t)(((int32_t)(rssi_dbm - FDY_RSSI_MIN) * 100) / (FDY_RSSI_MAX - FDY_RSSI_MIN));
-}
-
 static int32_t fdy_subghz_thread(void* context) {
     FdySubGhz* s = context;
 
@@ -81,8 +70,8 @@ static int32_t fdy_subghz_thread(void* context) {
     subghz_devices_load_preset(device, FuriHalSubGhzPresetOok650Async, NULL);
 
     uint32_t current = 0; // force initial tune
-    int16_t peak = FDY_RSSI_MIN;
-    int16_t floor = FDY_RSSI_MIN;
+    int16_t peak = FDY_RSSI_FLOOR_DBM;
+    int16_t floor = FDY_RSSI_FLOOR_DBM;
     uint16_t quiet = 0; // consecutive quiet samples, paces the floor creep
     bool primed = false; // peak/floor seeded from a real sample yet?
     uint8_t trace_div = 0; // decimates the sample rate down to the trace rate
@@ -123,9 +112,9 @@ static int32_t fdy_subghz_thread(void* context) {
 
         int16_t rssi = (int16_t)subghz_devices_get_rssi(device);
 
-        /* Seed from the RADIO, not from FDY_RSSI_MIN.
+        /* Seed from the RADIO, not from FDY_RSSI_FLOOR_DBM.
          *
-         * FDY_RSSI_MIN is the meter's display scale, and it has nothing to do
+         * FDY_RSSI_FLOOR_DBM is the meter's display scale, and it has nothing to do
          * with what this room reads. Seeding the trackers from it broke the
          * "did anything actually transmit" gate in both directions: on a quiet
          * band the true ambient sits BELOW -100, so the floor snapped down
@@ -150,7 +139,7 @@ static int32_t fdy_subghz_thread(void* context) {
         } else if(rssi - floor <= FDY_FLOOR_QUIET_DB) {
             if(++quiet >= FDY_FLOOR_CREEP_SAMPLES) {
                 quiet = 0;
-                if(floor < FDY_RSSI_MAX) floor++;
+                if(floor < FDY_RSSI_CEIL_DBM) floor++;
             }
         } else {
             quiet = 0; // something is transmitting: hold the floor where it is
@@ -162,8 +151,8 @@ static int32_t fdy_subghz_thread(void* context) {
         sn->peak = peak;
         sn->floor = floor;
         sn->frequency = current;
-        sn->level = fdy_subghz_normalize(rssi);
-        sn->peak_norm = fdy_subghz_normalize(peak);
+        sn->level = fdy_normalize(rssi);
+        sn->peak_norm = fdy_normalize(peak);
         if(++trace_div >= FDY_TRACE_DECIMATE) {
             trace_div = 0;
             sn->history_head = (uint8_t)((sn->history_head + 1) % FDY_HISTORY_LEN);
@@ -190,9 +179,9 @@ FdySubGhz* fdy_subghz_alloc(void) {
     memset(s, 0, sizeof(FdySubGhz));
     s->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     s->frequency = fdy_bands[1].frequency; // 433.92 default
-    s->snapshot.rssi = FDY_RSSI_MIN;
-    s->snapshot.peak = FDY_RSSI_MIN;
-    s->snapshot.floor = FDY_RSSI_MIN;
+    s->snapshot.rssi = FDY_RSSI_FLOOR_DBM;
+    s->snapshot.peak = FDY_RSSI_FLOOR_DBM;
+    s->snapshot.floor = FDY_RSSI_FLOOR_DBM;
     s->snapshot.frequency = s->frequency;
     return s;
 }

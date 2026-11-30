@@ -14,32 +14,9 @@
 /* Maximum sweeps. Each one is another chance to catch a burst. */
 #define FDY_BAND_PASSES 5
 
-/* ...but stop as soon as the answer is not in doubt, so a fob held properly
- * against the Flipper is done in about two seconds rather than ten. Only the
- * awkward cases pay for the extra passes. */
-#define FDY_BAND_SURE_DBM (-60)
-#define FDY_BAND_SURE_LEAD_DB 20
-
-/* A band is only called when it is BOTH loud in absolute terms AND clearly
- * ahead of the runner-up. Both conditions are measured, not guessed, and
- * neither works alone:
- *
- *   - A LEAD test alone is fragile wherever a band carries real ambient
- *     traffic. Measured in one room: with no fob pressed, 315 MHz read -76 dBm
- *     against -90 on the other three, a 14 dB lead from tyre sensors and
- *     garage doors. Raising the lead threshold past that then broke the real
- *     case, because the same room's 315 ambient is the runner-up a genuine
- *     433.92 fob has to beat - a fob at -60 led by only 18 dB.
- *
- *   - An ABSOLUTE test alone would call a band on any nearby transmitter,
- *     which is exactly what 315 MHz ambient is.
- *
- * Together they separate the two cleanly: ambient fails the absolute bar, and
- * a fob held against the Flipper (-60 dBm and up) clears both comfortably.
- * Saying "no fob heard" is always available; naming the wrong band is not
- * recoverable, because every later measurement is then taken against noise. */
-#define FDY_BAND_MIN_DBM (-70)
-#define FDY_BAND_LEAD_DB 10
+/* The verdict rules (minimum level, required lead, and the "already beyond
+ * argument" shortcut) live in helpers/fdy_logic.h with the rest of the measured
+ * thresholds, so they are host-tested rather than re-derived here. */
 
 static void faraday_band_ok_cb(void* context) {
     FaradayApp* app = context;
@@ -54,7 +31,7 @@ static void faraday_band_publish(FaradayApp* app) {
     for(uint8_t i = 0; i < FDY_BAND_COUNT; i++) {
         d.label[i] = fdy_bands[i].label;
         d.peak[i] = s->peak[i];
-        d.norm[i] = fdy_subghz_normalize(s->peak[i]);
+        d.norm[i] = fdy_normalize(s->peak[i]);
     }
     d.active = s->active;
     d.pass = s->pass;
@@ -94,41 +71,19 @@ void faraday_scene_band_on_enter(void* context) {
 
 /** Already beyond argument? Loud in absolute terms and far ahead of the rest. */
 static bool faraday_band_certain(const FdyBandScan* s) {
-    uint8_t best = 0;
-    for(uint8_t i = 1; i < FDY_BAND_COUNT; i++) {
-        if(s->peak[i] > s->peak[best]) best = i;
-    }
-    int16_t runner = FDY_RSSI_FLOOR_DBM;
-    for(uint8_t i = 0; i < FDY_BAND_COUNT; i++) {
-        if(i != best && s->peak[i] > runner) runner = s->peak[i];
-    }
-    return s->peak[best] >= FDY_BAND_SURE_DBM &&
-           (int16_t)(s->peak[best] - runner) >= FDY_BAND_SURE_LEAD_DB;
+    return fdy_band_certain(s->peak, FDY_BAND_COUNT);
 }
 
 /** Decide, once every pass is in. */
 static void faraday_band_decide(FaradayApp* app) {
     FdyBandScan* s = &app->scan;
 
-    uint8_t best = 0;
-    for(uint8_t i = 1; i < FDY_BAND_COUNT; i++) {
-        if(s->peak[i] > s->peak[best]) best = i;
-    }
-    /* Lead over the strongest OTHER band, not over the average: averaging
-     * would let one very quiet band flatter a winner that is really just
-     * joint-loudest with its neighbour. */
-    int16_t runner = FDY_RSSI_FLOOR_DBM;
-    for(uint8_t i = 0; i < FDY_BAND_COUNT; i++) {
-        if(i != best && s->peak[i] > runner) runner = s->peak[i];
-    }
-
-    s->winner = best;
-    s->margin = (int16_t)(s->peak[best] - runner);
-    s->found = (s->peak[best] >= FDY_BAND_MIN_DBM) && (s->margin >= FDY_BAND_LEAD_DB);
-    /* Led its neighbours but was not loud enough to be a fob in the hand:
-     * that is a distance problem, and saying so is worth more than a flat
-     * refusal the user cannot act on. */
-    s->weak = !s->found && (s->margin >= FDY_BAND_LEAD_DB);
+    FdyBandVerdict v;
+    fdy_band_verdict(s->peak, FDY_BAND_COUNT, &v);
+    s->winner = v.winner;
+    s->margin = v.margin;
+    s->found = v.found;
+    s->weak = v.weak;
     s->done = true;
 
     if(s->found) {

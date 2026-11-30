@@ -1,22 +1,9 @@
 #include "../faraday_i.h"
 #include <stdio.h>
 
-/* A capture only counts if the carrier actually rose out of the noise. Below
- * this margin we assume the fob never transmitted and refuse to lock.
- *
- * MEASURED, not guessed. This was 8 dB, which the peak-hold cleared on bare
- * ambient noise: on a quiet 433.92 MHz channel with nothing transmitting, the
- * peak reached +13 dB above the tracked floor within 5 seconds of opening the
- * screen and +14 dB by 90 seconds. At 8 dB the refusal that is supposed to
- * catch "you never pressed the fob" therefore passed almost immediately, and
- * the app would happily grade a baseline made of noise.
- *
- * A real fob at arm's length sits 30-60 dB over the floor, so 20 dB separates
- * the two cleanly: comfortably above the noise ceiling measured here, and far
- * below any genuine carrier. The peak is reset on entering each phase, so the
- * figure the user locks is always from the current phase, and the live "PK"
- * readout on screen shows them exactly what this is being compared against. */
-#define FDY_SIGNAL_MARGIN_DB 20
+/* The signal gate lives in helpers/fdy_logic.h with the rest of the measured
+ * thresholds, so the rule that decides "the fob actually transmitted" is
+ * host-tested rather than re-derived here. */
 
 /* If the shielded peak lands this close to the noise floor, the signal was
  * buried: the true attenuation is at least what we measured, possibly more. */
@@ -59,7 +46,7 @@ bool faraday_scene_subghz_on_event(void* context, SceneManagerEvent event) {
         if(event.event == FaradayCustomEventOk) {
             FdySubGhzSnapshot sn;
             fdy_subghz_get(app->subghz, &sn);
-            bool has_signal = (sn.peak - sn.floor) >= FDY_SIGNAL_MARGIN_DB;
+            bool has_signal = fdy_signal_ok(sn.peak, sn.floor);
 
             if(t->phase == FdyPhaseBaseline) {
                 if(!has_signal) {
@@ -81,7 +68,7 @@ bool faraday_scene_subghz_on_event(void* context, SceneManagerEvent event) {
                  * (and excellent) result - we clamp it to the noise floor and
                  * report the attenuation as a lower bound. */
                 t->shield_value = has_signal ? sn.peak : sn.floor;
-                t->shield_norm = has_signal ? sn.peak_norm : fdy_subghz_normalize(sn.floor);
+                t->shield_norm = has_signal ? sn.peak_norm : fdy_normalize(sn.floor);
                 t->shield_floored = (t->shield_value - sn.floor) <= FDY_FLOOR_MARGIN_DB;
                 t->have_shield = true;
 
@@ -108,7 +95,7 @@ bool faraday_scene_subghz_on_event(void* context, SceneManagerEvent event) {
         FdySubGhzSnapshot sn;
         fdy_subghz_get(app->subghz, &sn);
 
-        bool signal_ok = (sn.peak - sn.floor) >= FDY_SIGNAL_MARGIN_DB;
+        bool signal_ok = fdy_signal_ok(sn.peak, sn.floor);
         int16_t margin = (int16_t)(sn.peak - sn.floor);
         /* What the floor allows, not what the pouch achieves. */
         uint8_t ceiling = signal_ok ? (uint8_t)fdy_grade_db(margin) : (uint8_t)FdyRatingCount;

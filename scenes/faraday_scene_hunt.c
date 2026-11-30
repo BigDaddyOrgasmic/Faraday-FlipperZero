@@ -4,11 +4,6 @@
 /* Below this margin over the noise floor there is nothing to hear. */
 #define FDY_HUNT_FLOOR_DB 4
 
-/* Click pacing: fastest when the leak is blazing, slowest when barely warm. */
-#define FDY_CLICK_SLOW_MS 420
-#define FDY_CLICK_FAST_MS 70
-#define FDY_CLICK_PER_DB 11
-
 static char hunt_band_label[16]; // static: HuntData holds the pointer
 
 static void faraday_hunt_ok_cb(void* context) {
@@ -65,16 +60,7 @@ bool faraday_scene_hunt_on_event(void* context, SceneManagerEvent event) {
          * hear and what you see can never disagree. */
         int16_t margin = hunt_view_margin(&d);
         if(app->settings.sound && margin >= FDY_HUNT_FLOOR_DB) {
-            /* Subtract only what there is room to subtract. Computing
-             * SLOW - margin*PER_DB directly wraps around in unsigned arithmetic
-             * once the margin passes 38 dB, and the upper clamp then pins the
-             * result at the SLOWEST rate - so the clicks went quiet exactly
-             * when a strong leak was found, which is the opposite of what the
-             * hunt is for. */
-            uint32_t step = (uint32_t)margin * FDY_CLICK_PER_DB;
-            uint32_t span = FDY_CLICK_SLOW_MS - FDY_CLICK_FAST_MS;
-            uint32_t interval =
-                (step >= span) ? FDY_CLICK_FAST_MS : (FDY_CLICK_SLOW_MS - step);
+            uint32_t interval = fdy_click_interval_ms(margin);
             uint32_t now = furi_get_tick();
             if((uint32_t)(now - app->last_click_tick) >= interval) {
                 faraday_notify_click(app);

@@ -14,6 +14,7 @@
 #include "faraday_icons.h" // generated from icons/ by fbt
 
 #include "helpers/fdy_subghz.h"
+#include "helpers/fdy_logic.h"
 #include "helpers/fdy_nfc.h"
 #include "helpers/fdy_grade.h"
 #include "helpers/fdy_store.h" // also defines FaradaySettings
